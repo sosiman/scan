@@ -1,0 +1,17 @@
+node_modules
+dist
+dev-dist
+.git
+*.log
+# Documentación y material de diseño/validación que no entra en la imagen de build
+plan
+README.md
+PROMPT_MISTRAL.md
+stitch-designs
+tests
+# Archivos de orquestación que no entran en la etapa de build
+# (OJO: nginx.conf SÍ debe quedar en el contexto: la etapa 2 lo copia con COPY)
+Dockerfile
+docker-compose.yml
+.dockerignore
+.gitignore

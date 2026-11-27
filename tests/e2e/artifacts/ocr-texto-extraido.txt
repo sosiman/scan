@@ -1,0 +1,8 @@
+FACTURA 2025041
+Cliente: Maria Garcia Lopez
+CIF: B1234 56078
+Fecha: 27/11/2026
+Concepto: Servicios de consultoria
+Base imponible: 1.000,00 EUR
+IVA (21 %): 210.00 EUR
+TOTAL: 1.210,00 EUR

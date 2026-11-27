@@ -1,0 +1,21 @@
+node_modules/
+dist/
+dev-dist/
+*.log
+.DS_Store
+.vite/
+tests-results/
+playwright-report/
+
+# Seguridad: nunca secretos ni variables de entorno
+.env*
+*.pem
+id_rsa*
+*.key
+
+# Material de desarrollo/diseño que no va al repo público
+stitch-designs/
+plan
+PROMPT_MISTRAL.md
+tests/*.log
+tests/artifacts*

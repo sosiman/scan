@@ -1,0 +1,86 @@
+{
+  "fecha": "2026-11-27T12:01:12.210Z",
+  "base": "http://localhost:4173",
+  "duracionMs": 50005,
+  "resultados": [
+    {
+      "name": "1. App carga y navigator.serviceWorker.ready (precache con tesseract)",
+      "ok": true,
+      "evidence": "scope=http://localhost:4173/ state=activated controller=true; entradas en precache=17; tesseract/worker.min.js precacheado=true"
+    },
+    {
+      "name": "2. Imagen de prueba importada vía input[file] → pantalla de recorte",
+      "ok": true,
+      "evidence": "TopBar=\"Ajustar bordes\"; PNG generado en el navegador con canvas 1240x1754 (230036 bytes) e inyectado por DataTransfer"
+    },
+    {
+      "name": "3. Recorte aplicado (Automático + Aplicar recorte) → editor de documento",
+      "ok": true,
+      "evidence": "TopBar=\"Escaneo 27/11/2026 13:00\", tarjetas de página=1; sin sembrado de IndexedDB: warpPerspective guardó la página ready y navegó al documento"
+    },
+    {
+      "name": "4a. El visor de página muestra la imagen",
+      "ok": true,
+      "evidence": "imagen visible tras ~2 s (render del filtro \"original\" en el worker)"
+    },
+    {
+      "name": "4b. Filtro Magic Color aplicado y visible en el visor",
+      "ok": true,
+      "evidence": "imagen re-renderizada visible=true (con el fix de boxBlurPlane el fondo ya no se oscurece)"
+    },
+    {
+      "name": "4c. OCR spa ejecutado tras Magic Color extrae texto",
+      "ok": true,
+      "evidence": "185 caracteres; palabras clave reconocidas: [FACTURA, Cliente, TOTAL, IVA, Fecha, CIF]; texto en artifacts/ocr-texto-extraido.txt"
+    },
+    {
+      "name": "5a. Tamaño estimado del PDF > 0",
+      "ok": true,
+      "evidence": "texto mostrado: \"≈ 40.4 KB1 página\" ≈ 41370 bytes"
+    },
+    {
+      "name": "5b. \"Descargar\" produce un PDF real y válido (con capa de texto OCR)",
+      "ok": true,
+      "evidence": "Escaneo 27_11_2026 13_00.pdf → artifacts/documento-prueba.pdf; cabecera=\"%PDF-\"; tamaño=41402 bytes; EOF=true; pdfjs: {\"paginas\":1,\"itemsTexto\":53,\"texto\":\"FACTURA 2025041 Cliente: Maria Garcia Lopez CIF: B1234 56078 Fecha: 27/11/2026 Concepto: Servicios de consultoria Base imponible: 1.000,00 EUR IVA (21 %): 210.0\"}"
+    },
+    {
+      "name": "6. Recarga: el documento persiste en la biblioteca (IndexedDB)",
+      "ok": true,
+      "evidence": "tarjeta visible=true; IndexedDB escanpro: docs=1 pages=1 stores=[docs,folders,pages,settings,signatures]"
+    },
+    {
+      "name": "7. Ajustes accesible (engranaje) y backup ZIP válido (PK + manifest.json + blobs)",
+      "ok": true,
+      "evidence": "ZIP=210591 bytes; PK=true; manifest.app=\"escanpro\" version=1 docs=1 pages=1; ficheros bajo pages/: 3; manifest en artifacts/backup-manifest.json"
+    },
+    {
+      "name": "8. Importar backup en un contexto limpio restaura la biblioteca",
+      "ok": true,
+      "evidence": "biblioteca vacía tras borrar IndexedDB=true; toast: \"Biblioteca importada: 1 documentos, 1 páginas\"; documento restaurado=true; página 1 accesible=true"
+    }
+  ],
+  "consola": {
+    "errores": [],
+    "pageErrors": [],
+    "respuestas4xx5xx": [],
+    "peticionesFallidas": [],
+    "toasts": [
+      {
+        "text": "OCR completado (186 caracteres)",
+        "error": false
+      },
+      {
+        "text": "PDF listo (40.4 KB)",
+        "error": false
+      },
+      {
+        "text": "Copia completada",
+        "error": false
+      },
+      {
+        "text": "Biblioteca importada: 1 documentos, 1 páginas",
+        "error": false
+      }
+    ]
+  }
+}

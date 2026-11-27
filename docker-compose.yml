@@ -1,0 +1,20 @@
+services:
+  escanpro:
+    build: .
+    image: escanpro-pwa:local
+    container_name: escanpro
+    # Solo localhost (detrás de Cloudflare Tunnel hacia scan.loktar.cc)
+    ports:
+      - "127.0.0.1:8080:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+      - /var/run
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "1.0"
+    restart: unless-stopped

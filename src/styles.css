@@ -1,0 +1,145 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ============================================================
+   EscanPro — Tema oscuro profesional (variables de diseño)
+   ============================================================ */
+:root {
+  color-scheme: dark;
+
+  /* Superficies */
+  --bg: #0a0e1a;
+  --bg-raised: #121a33;
+  --bg-overlay: #1a2347;
+  --border: rgba(255, 255, 255, 0.08);
+
+  /* Paleta viva: primario violeta + acentos */
+  --primary: #8b5cf6; /* violeta */
+  --primary-strong: #7c3aed; /* índigo/violeta intenso */
+  --primary-light: #c4b5fd;
+  --primary-soft: rgba(139, 92, 246, 0.16);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.16);
+  --green: #34d399;
+  --green-soft: rgba(52, 211, 153, 0.16);
+  --red: #fb7185;
+  --red-soft: rgba(251, 113, 133, 0.16);
+  --pink: #ec4899;
+  --pink-soft: rgba(236, 72, 153, 0.16);
+
+  /* Texto */
+  --text: #e7eaf8;
+  --text-dim: #9aa3c0;
+
+  /* Radios grandes (botones 14-18px, tarjetas 20px) */
+  --radius-btn: 1rem;
+  --radius-card: 1.25rem;
+
+  /* Tipografía */
+  --font-sans: 'Inter Variable', system-ui, -apple-system, sans-serif;
+  --font-display: 'Space Grotesk Variable', 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.5;
+  @apply antialiased;
+  overscroll-behavior-y: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Tipografía display para títulos */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+::selection {
+  background: var(--primary-soft);
+  color: #fff;
+}
+
+/* Foco visible y grande para accesibilidad táctil */
+:focus-visible {
+  outline: 3px solid var(--primary-light);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* Zonas seguras para PWA standalone en iOS */
+.pt-safe {
+  padding-top: max(env(safe-area-inset-top), 0.5rem);
+}
+.pb-safe {
+  padding-bottom: max(env(safe-area-inset-bottom), 0.5rem);
+}
+
+/* Scrollbars discretas en escritorio */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a3355 transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-thumb {
+  background: #2a3355;
+  border-radius: 4px;
+}
+
+/* ============================================================
+   Componentes base grandes (táctiles)
+   ============================================================ */
+@layer components {
+  /* Input de texto grande: 56px de alto, radio 16px */
+  .input {
+    @apply h-14 w-full rounded-2xl border-2 border-white/10 bg-zinc-900/80 px-4 text-base font-medium text-zinc-100 placeholder-zinc-500 transition-colors focus:border-primary focus:bg-zinc-900 focus:ring-4 focus:ring-primary/25;
+  }
+  .input-lg {
+    @apply h-16 text-lg rounded-[1.125rem] px-5;
+  }
+  textarea.input {
+    @apply h-auto min-h-28 py-3.5;
+  }
+}
+
+/* Range slider grande y violeta */
+input[type='range'] {
+  @apply h-2.5 w-full cursor-pointer appearance-none rounded-full bg-zinc-700/80;
+  accent-color: var(--primary);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--primary);
+  border: 3px solid var(--primary-light);
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.65);
+  cursor: pointer;
+}
+input[type='range']::-moz-range-thumb {
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: var(--primary);
+  border: 3px solid var(--primary-light);
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.65);
+  cursor: pointer;
+}

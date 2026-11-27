@@ -1,0 +1,61 @@
+{
+  "consoleMsgs": [
+    {
+      "page": "principal",
+      "type": "verbose",
+      "text": "[DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o",
+      "location": {
+        "url": "http://localhost:4173/",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    },
+    {
+      "page": "principal",
+      "type": "warning",
+      "text": "Another connection wants to delete database 'escanpro'. Closing db now to resume the delete request.",
+      "location": {
+        "url": "http://localhost:4173/assets/index-CXOgQRnd.js",
+        "line": 41,
+        "column": 85545,
+        "lineNumber": 41,
+        "columnNumber": 85545
+      }
+    },
+    {
+      "page": "limpio",
+      "type": "verbose",
+      "text": "[DOM] Password field is not contained in a form: (More info: https://goo.gl/9p2vKq) %o",
+      "location": {
+        "url": "http://localhost:4173/",
+        "line": 0,
+        "column": 0,
+        "lineNumber": 0,
+        "columnNumber": 0
+      }
+    }
+  ],
+  "pageErrors": [],
+  "badResponses": [],
+  "failedRequests": [],
+  "toasts": [
+    {
+      "text": "OCR completado (186 caracteres)",
+      "error": false
+    },
+    {
+      "text": "PDF listo (40.4 KB)",
+      "error": false
+    },
+    {
+      "text": "Copia completada",
+      "error": false
+    },
+    {
+      "text": "Biblioteca importada: 1 documentos, 1 páginas",
+      "error": false
+    }
+  ]
+}
