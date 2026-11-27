@@ -31,8 +31,9 @@ import DetectionOverlay from './DetectionOverlay';
 import { TiltBubble } from './TiltBubble';
 import { applyContinuousFocus, openBestCamera } from './cameraStream';
 import { captureFrame, processShot, composeVertical } from './cameraUtils';
-import { addRawPage, createDoc, updatePage } from '../../lib/db';
+import { addRawPage, createDoc, touchDoc, updatePage } from '../../lib/db';
 import { autoProcessRawPages } from '../../lib/detectClient';
+import { makeThumb } from '../../lib/filtersClient';
 import { useStore } from '../../lib/store';
 import { t } from '../../lib/i18n';
 import type { FilterId } from '../../types';
@@ -400,22 +401,35 @@ export default function CameraScreen() {
         setBanner(t('camera.dniSecondSide'));
         return;
       }
+      // La hoja DNI ya está compuesta (2 caras centradas en A4 vertical):
+      // NO pasa por detección/warp automático, que recortaba solo una cara y
+      // degradaba la imagen. Se marca 'ready' directa y se abre el documento.
       const composed = await composeVertical([dniFront.blob, shot.blob]);
       const final = await processShot(composed);
       const finalDocId = docId ?? (await ensureDoc());
       activeDocIdRef.current = finalDocId;
       const page = await addRawPage(finalDocId, final.blob, final.width, final.height);
+      const thumb = await makeThumb({ blob: final.blob, maxDim: 1200, quality: 0.9 });
+      await updatePage(page.id, {
+        processedBlob: final.blob,
+        processedWidth: final.width,
+        processedHeight: final.height,
+        thumbBlob: thumb.blob,
+        filterId: AUTO_FILTER,
+        status: 'ready'
+      });
+      await touchDoc(finalDocId);
       idsRef.current = [...idsRef.current, page.id];
       setCount((c) => c + 1);
       setDniFront(null);
       setBanner(null);
-      await processAndRoute([page.id]);
+      useStore.getState().navigate({ name: 'doc', docId: finalDocId });
     } catch {
       useStore.getState().toast(t('common.error'), 'error');
     } finally {
       setBusy(false);
     }
-  }, [busy, dniFront, docId, processAndRoute]);
+  }, [busy, dniFront, docId]);
 
   /** Fallback: importar ficheros (galería, arrastrar y soltar). */
   const importFiles = useCallback(

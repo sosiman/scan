@@ -33,7 +33,8 @@ import { detectCorners, warpPerspective } from '../../lib/detectClient';
 import { makeThumb } from '../../lib/filtersClient';
 import { createWorkerClient, type WorkerClient } from '../../lib/rpc';
 import { t } from '../../lib/i18n';
-import { FilterStrip } from './FilterStrip';
+/** Filtro fijo aplicado a todo escaneo (Magic Color). Sin UI de filtros: no confunden al usuario. */
+const FILTER_FIXED: FilterId = 'color';
 import type { Corners, DetectCornersRes, DocPage, FilterId, Pt, Rotation, WarpRes } from '../../types';
 
 /** Radio de captura de un asa en px CSS (diámetro táctil ≥ 68 px ≥ 44 px exigidos). */
@@ -277,7 +278,7 @@ export default function CropScreen() {
   /** cuadrícula guía sobre el papel (toggle "Guía") */
   const [guideOn, setGuideOn] = useState(true);
   /** filtro que se guardará junto al recorte (franja inferior): 'original' por defecto para máxima nitidez natural */
-  const [filterSel, setFilterSel] = useState<FilterId>('original');
+
   /** resultado de la última detección automática (null = ajuste manual) */
   const [detection, setDetection] = useState<{ confidence: number | null } | null>(null);
   /** páginas ya aplicadas en esta sesión de lote (chip "Pág. n de m") */
@@ -345,7 +346,6 @@ export default function CropScreen() {
         localBmp = bmp;
         imgRef.current = bmp;
         setRot(p.rotation);
-        setFilterSel(p.filterId);
         setDetection(null);
         setPage(p);
         setPhase('edit');
@@ -742,7 +742,7 @@ export default function CropScreen() {
         processedWidth: res.width,
         processedHeight: res.height,
         corners: out,
-        filterId: filterSel,
+        filterId: FILTER_FIXED,
         rotation: rot,
         status: 'ready'
       });
@@ -764,7 +764,7 @@ export default function CropScreen() {
     } finally {
       setBusy(null);
     }
-  }, [page, busy, filterSel, rot]);
+  }, [page, busy, rot]);
 
   /* ---------- render ---------- */
 
@@ -891,9 +891,6 @@ export default function CropScreen() {
                 </div>
               )}
             </div>
-
-            {/* Franja de filtros: fija el filterId que se guarda con el recorte */}
-            <FilterStrip value={filterSel} onChange={setFilterSel} disabled={!!busy} />
 
             {/* Botonera GORDA y de colores (táctil ≥ 56 px): fila de 3 acciones
                 (Reescanear / Rotar 90° / Original) + CTA "Aplicar recorte" a

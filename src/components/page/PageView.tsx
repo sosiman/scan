@@ -25,7 +25,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
-import { Button, EmptyState, Modal, Slider, Spinner } from '../common/ui';
+import { Button, EmptyState, Modal, Spinner } from '../common/ui';
 import { t } from '../../lib/i18n';
 import { useStore } from '../../lib/store';
 import { db, getDoc, getPage, getPages, getSetting, setSetting, touchDoc, updatePage } from '../../lib/db';
@@ -45,7 +45,7 @@ import type {
   Signature,
   WordBox
 } from '../../types';
-import { FILTERS, NEUTRAL_ADJUSTMENTS, formatBytes } from '../../types';
+import { NEUTRAL_ADJUSTMENTS, formatBytes } from '../../types';
 import SignaturePicker from '../annotate/SignaturePicker';
 import AnnotationLayer from './AnnotationLayer';
 
@@ -275,7 +275,6 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
   const [wmDraft, setWmDraft] = useState<WatermarkSetting>({ enabled: false, text: '' });
 
   /* UI */
-  const [filtersOpen, setFiltersOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -481,13 +480,6 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
 
   /* ---------- Acciones básicas ---------- */
 
-  const setAdj = (k: keyof Adjustments, v: number): void => {
-    setAdjustments((prevA) => ({ ...prevA, [k]: v }));
-  };
-
-  const resetAdjustments = (): void => {
-    setAdjustments({ ...NEUTRAL_ADJUSTMENTS });
-  };
 
   const rotate = (): void => {
     const next = (((rotation + 90) % 360) as Rotation);
@@ -888,8 +880,6 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
 
   const needCrop = page.status !== 'ready' || !page.processedBlob;
   const ocrText = page.ocrText ?? '';
-  const hasEdits = filterId !== 'original' || adjustments.brightness !== 0 || adjustments.contrast !== 0 || adjustments.sharpen !== 0;
-  const currentFilter = FILTERS.find((f) => f.id === filterId) ?? FILTERS[0];
   const pageLabel = pages && idx >= 0 ? `${idx + 1} / ${pages.length}` : '—';
   const pageTitle = pages && idx >= 0 ? t('page.pages', { n: idx + 1, total: pages.length }) : t('page.title');
 
@@ -931,7 +921,7 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
                 <div className="flex items-center gap-1.5 rounded-full bg-obsidian-raised/90 px-3 py-1 shadow ring-1 ring-white/5 backdrop-blur">
                   {applying ? <Spinner className="h-3 w-3" /> : <span className="h-2 w-2 animate-pulse rounded-full bg-neon-green" />}
                   <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-neon-green">
-                    {applying ? 'Aplicando…' : t(currentFilter.labelKey)}
+                    {applying ? 'Aplicando…' : 'Listo'}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -1067,11 +1057,6 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
                 <span className="font-mono text-[10px] font-bold uppercase tracking-widest text-zinc-500">
                   Herramientas de edición
                 </span>
-                {hasEdits && (
-                  <span className="rounded-full bg-violet-500/20 px-2.5 py-1 font-mono text-[10px] font-bold uppercase tracking-widest text-violet-300 ring-1 ring-violet-400/40">
-                    Filtro activo
-                  </span>
-                )}
               </div>
 
               <div className="grid grid-cols-3 gap-2.5">
@@ -1107,15 +1092,7 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
                 <BigAction tone="orange" icon={ICONS.rotate} label="Rotar" sub={`${rotation}°`} onClick={rotate} />
               </div>
 
-              <div className="mt-2.5 grid grid-cols-2 gap-2.5">
-                <BigAction
-                  tone="violet"
-                  icon={ICONS.wand}
-                  label="Filtros"
-                  sub={hasEdits ? 'Activo' : t(currentFilter.labelKey)}
-                  active={filtersOpen}
-                  onClick={() => setFiltersOpen((o) => !o)}
-                />
+              <div className="mt-2.5 grid grid-cols-1 gap-2.5">
                 <BigAction tone="emerald" icon={ICONS.pdf} label="Exportar" sub="Página / PDF" onClick={() => setExportOpen(true)} />
               </div>
 
@@ -1131,48 +1108,6 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
                   </div>
                   {ocrProgress.status && <p className="mt-1.5 truncate font-mono text-[10px] text-zinc-500">{ocrProgress.status}</p>}
                 </div>
-              )}
-
-              {/* Panel desplegable de Filtros (desde el original vía filtersClient) */}
-              {filtersOpen && (
-                <section className="mt-2.5 rounded-2xl bg-surface-raised p-3 shadow-xl ring-1 ring-violet-400/20">
-                  <div className="mb-2 flex items-center justify-between">
-                    <h2 className="font-display text-sm font-bold text-[#dde2f5]">{t('filter.title')}</h2>
-                    <div className="flex items-center gap-1">
-                      <Button variant="ghost" className="h-10" onClick={resetAdjustments}>
-                        {t('crop.reset')}
-                      </Button>
-                      <Button variant="soft" className="h-10" onClick={saveNow}>
-                        {t('page.save')}
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {FILTERS.map((f) => (
-                      <button
-                        key={f.id}
-                        type="button"
-                        onClick={() => setFilterId(f.id)}
-                        className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-bold transition-all active:scale-95 ${
-                          filterId === f.id
-                            ? 'bg-violet-500 text-white shadow-[0_0_14px_rgba(139,92,246,0.6)] ring-2 ring-white/40'
-                            : 'bg-zinc-800 text-zinc-300 ring-1 ring-white/10 hover:bg-zinc-700'
-                        }`}
-                      >
-                        {t(f.labelKey)}
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-2">
-                    <Slider label={t('filter.brightness')} min={-100} max={100} value={adjustments.brightness} onChange={(v) => setAdj('brightness', v)} />
-                  </div>
-                  <div className="mt-2">
-                    <Slider label={t('filter.contrast')} min={-100} max={100} value={adjustments.contrast} onChange={(v) => setAdj('contrast', v)} />
-                  </div>
-                  <div className="mt-2">
-                    <Slider label={t('filter.sharpen')} min={0} max={100} value={adjustments.sharpen} onChange={(v) => setAdj('sharpen', v)} />
-                  </div>
-                </section>
               )}
 
               {/* Censurado activo / selección */}
