@@ -446,7 +446,7 @@ export default function Library() {
       if (pages.length === 0) throw new Error('El PDF no contiene páginas legibles');
       const base = file.name.replace(/\.pdf$/i, '') || 'documento';
       if (pages.length === 1) {
-        downloadBlob(pages[0]!.blob, `${base}-pagina-1.jpg`);
+        await downloadBlob(pages[0]!.blob, `${base}-pagina-1.jpg`);
       } else {
         const files: Record<string, Uint8Array> = {};
         for (let i = 0; i < pages.length; i++) {
@@ -454,7 +454,7 @@ export default function Library() {
           files[`pagina-${i + 1}.jpg`] = new Uint8Array(await pages[i]!.blob.arrayBuffer());
         }
         const zipped = zipSync(files, { level: 6 });
-        downloadBlob(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }), `${base}-imagenes.zip`);
+        await downloadBlob(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }), `${base}-imagenes.zip`);
       }
       toast(`${pages.length} página(s) convertidas a imagen`, 'success');
     } catch (err) {
@@ -469,10 +469,28 @@ export default function Library() {
   async function deleteOcrEntry(pageId: string) {
     try {
       await updatePage(pageId, { ocrText: '', ocrWords: [], ocrLang: null, ocrConfidence: 0 });
+      setOcrEntries((prev) => prev.filter((e) => e.page.id !== pageId));
       setOcrTick((t) => t + 1);
       toast('Texto OCR borrado', 'info');
-    } catch (err) {
+    } catch {
       toast('No se pudo borrar el texto OCR', 'error');
+    }
+  }
+
+  /** Borra todos los textos OCR guardados en el listado (conserva los documentos). */
+  async function deleteAllOcrEntries() {
+    if (ocrEntries.length === 0) return;
+    try {
+      await Promise.all(
+        ocrEntries.map(({ page }) =>
+          updatePage(page.id, { ocrText: '', ocrWords: [], ocrLang: null, ocrConfidence: 0 })
+        )
+      );
+      setOcrEntries([]);
+      setOcrTick((t) => t + 1);
+      toast('Todos los textos OCR borrados', 'info');
+    } catch {
+      toast('No se pudieron borrar los textos OCR', 'error');
     }
   }
 
@@ -1300,58 +1318,75 @@ export default function Library() {
           </div>
 
           {ocrEntries.length > 0 ? (
-            <div className="flex max-h-[52dvh] flex-col gap-3 overflow-y-auto pr-1">
-              {ocrEntries.map(({ page, doc }) => (
-                <div
-                  key={page.id}
-                  className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 shadow-inner"
+            <>
+              <div className="flex items-center justify-between px-0.5">
+                <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-zinc-400">
+                  {ocrEntries.length} {ocrEntries.length === 1 ? 'texto guardado' : 'textos guardados'}
+                </span>
+                <Button
+                  variant="soft"
+                  className="h-9 gap-1.5 !bg-rose-500/15 px-3 text-xs font-bold !text-rose-300 ring-1 ring-rose-400/40 hover:!bg-rose-500/25"
+                  onClick={() => void deleteAllOcrEntries()}
                 >
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="truncate font-display text-xs font-bold text-accent">
-                      {doc ? doc.title : 'Documento'} · Pág. {page.index + 1}
-                    </span>
-                    <div className="flex shrink-0 items-center gap-1.5">
-                      <Button
-                        variant="soft"
-                        className="h-8 px-2.5 text-xs"
-                        onClick={() => {
-                          void navigator.clipboard.writeText(page.ocrText);
-                          toast('Texto OCR copiado al portapapeles', 'success');
-                        }}
-                      >
-                        Copiar texto
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="h-8 px-2 text-xs"
-                        onClick={() => {
-                          setOcrHubOpen(false);
-                          navigate({ name: 'page', docId: page.docId, pageId: page.id });
-                        }}
-                      >
-                        Abrir
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        className="h-8 px-2 text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
-                        title="Borrar el texto OCR de esta página (la imagen se conserva)"
-                        onClick={() => void deleteOcrEntry(page.id)}
-                      >
-                        Borrar
-                      </Button>
+                  <IconTrash className="h-4 w-4" />
+                  Borrar todos
+                </Button>
+              </div>
+              <div className="flex max-h-[52dvh] flex-col gap-3 overflow-y-auto pr-1">
+                {ocrEntries.map(({ page, doc }) => (
+                  <div
+                    key={page.id}
+                    className="rounded-xl border border-zinc-800 bg-zinc-950/80 p-3 shadow-inner"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="min-w-0 truncate font-display text-xs font-bold text-accent">
+                        {doc ? doc.title : 'Documento'} · Pág. {page.index + 1}
+                      </span>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <Button
+                          variant="soft"
+                          className="h-9 px-2.5 text-xs"
+                          onClick={() => {
+                            void navigator.clipboard.writeText(page.ocrText);
+                            toast('Texto OCR copiado al portapapeles', 'success');
+                          }}
+                        >
+                          Copiar
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          className="h-9 px-2.5 text-xs"
+                          onClick={() => {
+                            setOcrHubOpen(false);
+                            navigate({ name: 'page', docId: page.docId, pageId: page.id });
+                          }}
+                        >
+                          Abrir
+                        </Button>
+                        <Button
+                          variant="soft"
+                          aria-label="Borrar texto OCR"
+                          title="Borrar el texto OCR de esta página (la imagen se conserva)"
+                          className="h-9 gap-1 !bg-rose-500/20 px-2.5 text-xs font-bold !text-rose-300 ring-1 ring-rose-400/40 hover:!bg-rose-500/35"
+                          onClick={() => void deleteOcrEntry(page.id)}
+                        >
+                          <IconTrash className="h-3.5 w-3.5" />
+                          Borrar
+                        </Button>
+                      </div>
                     </div>
+                    <pre className="max-h-36 select-text overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-zinc-900/90 p-2.5 font-mono text-xs leading-relaxed text-zinc-200">
+                      {page.ocrText}
+                    </pre>
                   </div>
-                  <pre className="max-h-36 select-text overflow-y-auto whitespace-pre-wrap break-words rounded-lg bg-zinc-900/90 p-2.5 font-mono text-xs leading-relaxed text-zinc-200">
-                    {page.ocrText}
-                  </pre>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </>
           ) : (
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-center">
               <p className="text-sm text-zinc-300">Todavía no has extraído texto OCR de ningún documento.</p>
               <p className="mt-1 text-xs text-zinc-500">
-                Pulsa «+ Foto a OCR» arriba o «Extraer OCR» en cualquiera de tus documentos abajo:
+                Pulsa «+ Imagen/PDF a OCR» arriba o «Extraer OCR» en cualquiera de tus documentos abajo:
               </p>
             </div>
           )}

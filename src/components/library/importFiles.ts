@@ -1,6 +1,5 @@
 /** Importación de imágenes y PDF a páginas raw de un documento nuevo. */
 import * as pdfjsLib from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 import { downscaleBlob } from '../../lib/imageUtils';
 import { addRawPage, createDoc } from '../../lib/db';
 import type { Doc } from '../../types';
@@ -9,7 +8,8 @@ import { scanTitle } from './format';
 /** Límite de lado mayor para páginas importadas. */
 export const IMPORT_MAX_DIM = 2600;
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
+/** Worker de pdfjs servido como .js desde /pdfjs/ (evita cachés .mjs corruptas en PWA móvil). */
+pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdfjs/pdf.worker.min.js?v=65438';
 
 export interface PreparedPage {
   blob: Blob;

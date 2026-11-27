@@ -25,6 +25,11 @@ export default defineConfig({
           src: 'node_modules/tesseract.js-core/tesseract-core.wasm.js',
           dest: 'tesseract',
           rename: { stripBase: 2 }
+        },
+        {
+          src: 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs',
+          dest: 'pdfjs',
+          rename: { stripBase: 3, name: 'pdf.worker.min.js' }
         }
       ]
     }),
@@ -65,7 +70,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,wasm,woff,woff2,gz,traineddata,webmanifest}'],
         maximumFileSizeToCacheInBytes: 40 * 1024 * 1024,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/assets\//, /^\/tesseract\//, /^\/tessdata\//],
+        navigateFallbackDenylist: [/^\/assets\//, /^\/tesseract\//, /^\/tessdata\//, /^\/pdfjs\//],
         // Navegación SIEMPRE network-first: si hay red, el index.html actual baja del
         // servidor (no-cache) y nunca se queda sirviendo un index viejo desde el
         // precache del SW anterior. Sin red (modo avión) cae al precache.
