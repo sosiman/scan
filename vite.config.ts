@@ -65,7 +65,17 @@ export default defineConfig({
         globPatterns: ['**/*.{js,mjs,css,html,svg,png,ico,wasm,woff,woff2,gz,traineddata,webmanifest}'],
         maximumFileSizeToCacheInBytes: 40 * 1024 * 1024,
         navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/assets\//, /^\/tesseract\//, /^\/tessdata\//]
+        navigateFallbackDenylist: [/^\/assets\//, /^\/tesseract\//, /^\/tessdata\//],
+        // Navegación SIEMPRE network-first: si hay red, el index.html actual baja del
+        // servidor (no-cache) y nunca se queda sirviendo un index viejo desde el
+        // precache del SW anterior. Sin red (modo avión) cae al precache.
+        runtimeCaching: [
+          {
+            urlPattern: ({ request }: { request: Request }) => request.mode === 'navigate',
+            handler: 'NetworkFirst',
+            options: { cacheName: 'escanpro-nav', networkTimeoutSeconds: 5 }
+          }
+        ]
       },
       devOptions: { enabled: false }
     })
