@@ -145,13 +145,17 @@ export async function composeVertical(blobs: Blob[]): Promise<Blob> {
 
     let y = margin;
     for (const bmp of bitmaps) {
-      // Escala conservando el aspecto para encajar en la celda (usableW × cellH).
+      // Escala conservando el aspecto para encajar en la celda (usableW × cellH)
+      // y centra la cara dentro de su celda (horizontal y vertical): así las dos
+      // caras del DNI quedan centradas en la hoja A4, sin quedar "pegadas arriba"
+      // con hueco abajo ni descuadradas respecto al borde externo.
       const scale = Math.min(usableW / bmp.width, cellH / bmp.height);
       const w = Math.max(1, Math.round(bmp.width * scale));
       const h = Math.max(1, Math.round(bmp.height * scale));
       const x = Math.round((pageW - w) / 2);
-      ctx.drawImage(bmp, x, y, w, h);
-      y += h + gap;
+      const cy = y + Math.max(0, Math.round((cellH - h) / 2));
+      ctx.drawImage(bmp, x, cy, w, h);
+      y += cellH + gap;
     }
     return await canvasToBlob(canvas);
   } finally {

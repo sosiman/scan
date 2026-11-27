@@ -104,4 +104,39 @@ export async function importPdf(
   return { docId: doc.id, pageIds };
 }
 
+/** Crea un doc desde páginas ya preparadas (blob + dimensiones). */
+export async function importPreparedPages(
+  pages: PreparedPage[],
+  folderId: string | null
+): Promise<{ docId: string; pageIds: string[] }> {
+  if (pages.length === 0) throw new Error('No hay páginas para importar');
+  const doc = await createDoc(scanTitle(), folderId);
+  const pageIds: string[] = [];
+  for (const p of pages) {
+    const page = await addRawPage(doc.id, p.blob, p.width, p.height);
+    pageIds.push(page.id);
+  }
+  return { docId: doc.id, pageIds };
+}
+
+/**
+ * Acepta una mezcla de imágenes y PDFs (p. ej. desde el selector del Escáner OCR):
+ * los PDF se rasterizan página a página y todo entra como páginas del doc nuevo.
+ */
+export async function importMixedImagesAndPdfs(
+  files: File[],
+  folderId: string | null
+): Promise<{ docId: string; pageIds: string[] }> {
+  const prepared: PreparedPage[] = [];
+  for (const f of files) {
+    if (isPdf(f)) {
+      prepared.push(...(await rasterizePdf(f)));
+    } else if (f.type.startsWith('image/')) {
+      const r = await downscaleBlob(f, IMPORT_MAX_DIM, 'image/jpeg', 0.92);
+      prepared.push({ blob: r.blob, width: r.width, height: r.height });
+    }
+  }
+  return importPreparedPages(prepared, folderId);
+}
+
 export { isPdf };

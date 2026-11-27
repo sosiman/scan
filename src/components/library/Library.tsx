@@ -64,7 +64,8 @@ import {
 import DocCard from './DocCard';
 import { useLongPress } from './useLongPress';
 import { scanTitle } from './format';
-import { importImages, importPdf, isPdf } from './importFiles';
+import { importImages, importMixedImagesAndPdfs, importPdf, isPdf, rasterizePdf } from './importFiles';
+import { strToU8, zipSync } from 'fflate';
 import { combineDocsIntoOne, unionSelectedDocsPdf } from './batchActions';
 
 type FolderForm = { mode: 'create' } | { mode: 'rename'; folder: Folder };
@@ -89,7 +90,7 @@ const inputCls =
 
 /* ---------- Piezas de estilo del mockup ---------- */
 
-type Tone = 'cyan' | 'emerald' | 'amber' | 'slate' | 'violet';
+type Tone = 'cyan' | 'emerald' | 'amber' | 'slate' | 'violet' | 'pink';
 
 const TONES: Record<Tone, { sq: string; glow: string; sub: string; arrow: string }> = {
   cyan: {
@@ -121,6 +122,12 @@ const TONES: Record<Tone, { sq: string; glow: string; sub: string; arrow: string
     glow: 'from-zinc-500/20 via-zinc-500/5',
     sub: 'text-zinc-400',
     arrow: 'text-zinc-400/80'
+  },
+  pink: {
+    sq: 'bg-gradient-to-br from-pink-300 to-rose-600 text-rose-950 shadow-lg shadow-rose-500/30',
+    glow: 'from-pink-400/30 via-rose-500/5',
+    sub: 'text-pink-300',
+    arrow: 'text-pink-300/80'
   }
 };
 
@@ -273,6 +280,10 @@ export default function Library() {
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
   const mergeInputRef = useRef<HTMLInputElement | null>(null);
   const ocrInputRef = useRef<HTMLInputElement | null>(null);
+  const pdf2imgInputRef = useRef<HTMLInputElement | null>(null);
+
+  /* Tick para recargar la lista de Textos OCR al borrar uno */
+  const [ocrTick, setOcrTick] = useState(0);
 
   /* Resumen ligero de páginas con OCR (sin cargar Blobs gigantes en useLiveQuery en cada render) */
   const [ocrEntries, setOcrEntries] = useState<Array<{ page: { id: string; docId: string; index: number; ocrText: string }; doc?: Doc }>>([]);
@@ -295,7 +306,7 @@ export default function Library() {
     return () => {
       alive = false;
     };
-  }, [docs, ocrHubOpen, busy]);
+  }, [docs, ocrHubOpen, busy, ocrTick]);
 
   /* Contadores por carpeta para los chips (según los docs listados) */
   const folderCounts = useMemo(() => {
@@ -389,7 +400,8 @@ export default function Library() {
     setBusy(true);
     setBatch({ label: 'Auto-recortando y extrayendo texto OCR…' });
     try {
-      const { docId, pageIds } = await importImages(files, currentFolderId);
+      // Acepta imágenes y también PDFs del móvil (cada página del PDF entra como foto).
+      const { docId, pageIds } = await importMixedImagesAndPdfs(files, currentFolderId);
       if (pageIds.length > 0 && docId) {
         await autoProcessRawPages(pageIds);
         const pages = await getPages(docId);
@@ -423,6 +435,48 @@ export default function Library() {
     } finally {
       setBatch(null);
       setBusy(false);
+    }
+  }
+
+  /** PDF a imágenes: rasteriza cada página a JPG y descarga 1 JPG o un ZIP con todas. */
+  async function onPickPdfToImages(e: ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || busy || batch) return;
+    setBusy(true);
+    setBatch({ label: 'Convirtiendo PDF a imágenes…' });
+    try {
+      const pages = await rasterizePdf(file);
+      if (pages.length === 0) throw new Error('El PDF no contiene páginas legibles');
+      const base = file.name.replace(/\.pdf$/i, '') || 'documento';
+      if (pages.length === 1) {
+        downloadBlob(pages[0]!.blob, `${base}-pagina-1.jpg`);
+      } else {
+        const files: Record<string, Uint8Array> = {};
+        for (let i = 0; i < pages.length; i++) {
+          setBatch({ label: `Convirtiendo página ${i + 1}/${pages.length}…` });
+          files[`pagina-${i + 1}.jpg`] = new Uint8Array(await pages[i]!.blob.arrayBuffer());
+        }
+        const zipped = zipSync(files, { level: 6 });
+        downloadBlob(new Blob([zipped.buffer as ArrayBuffer], { type: 'application/zip' }), `${base}-imagenes.zip`);
+      }
+      toast(`${pages.length} página(s) convertidas a imagen`, 'success');
+    } catch (err) {
+      toast('No se pudo convertir el PDF: ' + (err instanceof Error ? err.message : String(err)), 'error');
+    } finally {
+      setBatch(null);
+      setBusy(false);
+    }
+  }
+
+  /** Borra el texto OCR guardado de una página (la imagen del documento se conserva). */
+  async function deleteOcrEntry(pageId: string) {
+    try {
+      await updatePage(pageId, { ocrText: '', ocrWords: [], ocrLang: null, ocrConfidence: 0 });
+      setOcrTick((t) => t + 1);
+      toast('Texto OCR borrado', 'info');
+    } catch (err) {
+      toast('No se pudo borrar el texto OCR', 'error');
     }
   }
 
@@ -817,6 +871,14 @@ export default function Library() {
               onClick={() => setOcrHubOpen(true)}
               disabled={busy || batchBusy}
             />
+            <ActionCard
+              tone="pink"
+              icon={<IconPdf className="h-7 w-7" />}
+              title="PDF a imágenes"
+              sub="Páginas → JPG / ZIP"
+              onClick={() => pdf2imgInputRef.current && pdf2imgInputRef.current.click()}
+              disabled={busy || batchBusy}
+            />
           </section>
         )}
 
@@ -1072,10 +1134,17 @@ export default function Library() {
       <input
         ref={ocrInputRef}
         type="file"
-        accept="image/*"
+        accept="image/*,application/pdf,.pdf"
         multiple
         className="hidden"
         onChange={(e) => void onPickOcrImages(e)}
+      />
+      <input
+        ref={pdf2imgInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        className="hidden"
+        onChange={(e) => void onPickPdfToImages(e)}
       />
       <input
         ref={pdfInputRef}
@@ -1230,7 +1299,7 @@ export default function Library() {
               onClick={() => ocrInputRef.current && ocrInputRef.current.click()}
               disabled={busy || batchBusy}
             >
-              + Foto a OCR
+              + Imagen/PDF a OCR
             </Button>
           </div>
 
@@ -1265,6 +1334,14 @@ export default function Library() {
                         }}
                       >
                         Abrir
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        className="h-8 px-2 text-xs text-rose-300 hover:bg-rose-500/10 hover:text-rose-200"
+                        title="Borrar el texto OCR de esta página (la imagen se conserva)"
+                        onClick={() => void deleteOcrEntry(page.id)}
+                      >
+                        Borrar
                       </Button>
                     </div>
                   </div>
