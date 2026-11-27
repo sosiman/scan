@@ -26,9 +26,9 @@ import { getPage, touchDoc, updatePage } from './db';
 import { createWorkerClient, type WorkerClient } from './rpc';
 
 const ANALYSIS_MAX_SIDE = 420; // lado mayor de la copia de análisis (rango pedido 320-480)
-const WARP_MAX_DEFAULT = 2400; // lado mayor de la salida del warp por defecto
+const WARP_MAX_DEFAULT = 2600; // lado mayor de la salida del warp por defecto
 const WARP_SOURCE_OVERSAMPLE = 1.6; // sobre-muestreo de la fuente para calidad del warp
-const JPEG_QUALITY = 0.94;
+const JPEG_QUALITY = 0.95;
 const DETECT_WORKER_TIMEOUT_MS = 10000;
 const WARP_WORKER_TIMEOUT_MS = 20000;
 const WORKER_MAX_FAILURES = 2;
@@ -1265,31 +1265,48 @@ export async function autoProcessRawPages(pageIds: string[]): Promise<void> {
       ];
 
       // 1) Detección automática (esquinas en píxeles de la imagen original).
+      // Umbral conservador (0.55) para no recortar por error una región parcial
+      // y ampliarla luego (lo que emborrona el texto).
       let chosenCorners: Corners = fullCorners;
+      let hasCrop = false;
       try {
         const res = await detectCorners({ blob: page.originalBlob });
-        if (res.corners && (res.confidence ?? 0) >= 0.35) {
+        if (res.corners && (res.confidence ?? 0) >= 0.55) {
           chosenCorners = res.corners;
+          hasCrop = true;
         }
       } catch {
         /* sin detección: se usa la foto completa */
       }
 
-      // 2) Warp de perspectiva real (mantiene el aspect ratio del documento).
-      const warped = await warpPerspective({
-        blob: page.originalBlob,
-        corners: chosenCorners,
-        maxWidth: 2200
-      });
-      const thumbBlob = await makeFastThumbInProcess(warped.blob, 800);
+      // 2) Warp de perspectiva solo si hay recorte real; si es la foto completa,
+      // evitar re-muestreo bilineal innecesario (conserva toda la nitidez nativa).
+      let outBlob: Blob;
+      let outW: number;
+      let outH: number;
+      if (hasCrop) {
+        const warped = await warpPerspective({
+          blob: page.originalBlob,
+          corners: chosenCorners,
+          maxWidth: 2600
+        });
+        outBlob = warped.blob;
+        outW = warped.width;
+        outH = warped.height;
+      } else {
+        outBlob = page.originalBlob;
+        outW = page.originalWidth;
+        outH = page.originalHeight;
+      }
+      const thumbBlob = await makeFastThumbInProcess(outBlob, 1200);
 
-      // 3) Guarda original + procesada, con Magic Color ("color") por defecto.
+      // 3) Guarda original + procesada, sin filtro automático ('original').
       await updatePage(page.id, {
         corners: chosenCorners,
-        filterId: page.filterId && page.filterId !== 'original' ? page.filterId : 'color',
-        processedBlob: warped.blob,
-        processedWidth: warped.width,
-        processedHeight: warped.height,
+        filterId: page.filterId && page.filterId !== 'original' ? page.filterId : 'original',
+        processedBlob: outBlob,
+        processedWidth: outW,
+        processedHeight: outH,
         thumbBlob,
         status: 'ready'
       });

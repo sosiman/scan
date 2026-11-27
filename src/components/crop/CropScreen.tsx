@@ -33,8 +33,8 @@ import { detectCorners, warpPerspective } from '../../lib/detectClient';
 import { makeThumb } from '../../lib/filtersClient';
 import { createWorkerClient, type WorkerClient } from '../../lib/rpc';
 import { t } from '../../lib/i18n';
-/** Filtro fijo aplicado a todo escaneo (Magic Color). Sin UI de filtros: no confunden al usuario. */
-const FILTER_FIXED: FilterId = 'color';
+/** Sin filtro automático al recortar: se conserva la nitidez natural del escaneo. */
+const FILTER_FIXED: FilterId = 'original';
 import type { Corners, DetectCornersRes, DocPage, FilterId, Pt, Rotation, WarpRes } from '../../types';
 
 /** Radio de captura de un asa en px CSS (diámetro táctil ≥ 68 px ≥ 44 px exigidos). */
@@ -128,9 +128,9 @@ self.onmessage = function (ev) {
         }
       }
       octx.putImageData(out, 0, 0);
-      oc.convertToBlob({ type: 'image/jpeg', quality: 0.94 }).then(function (ob) {
+      oc.convertToBlob({ type: 'image/jpeg', quality: 0.95 }).then(function (ob) {
         bmp.close();
-        self.postMessage({ id: msg.id, ok: true, result: { blob: ob, width: outW, height: outH } }, [ob]);
+        self.postMessage({ id: msg.id, ok: true, result: { blob: ob, width: outW, height: outH } });
       }, fail);
     } catch (e) { fail(e); }
   }, fail);
@@ -735,7 +735,7 @@ export default function CropScreen() {
       ];
       // Warp de perspectiva REAL en worker (homografía inversa + bilinear):
       // la página resultante sale rectificada, no con la caja envolvente.
-      const res = await warpPerspectiveReal(p.originalBlob, out, 2400);
+      const res = await warpPerspectiveReal(p.originalBlob, out, 2600);
       // se guarda el recorte JUNTO con el filtro elegido y la rotación de la página
       await updatePage(p.id, {
         processedBlob: res.blob,

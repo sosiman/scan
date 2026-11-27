@@ -396,6 +396,20 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
   useEffect(() => {
     const blob = page?.processedBlob;
     if (!blob) return;
+    const isNeutralOriginal =
+      filterId === 'original' &&
+      adjustments.brightness === 0 &&
+      adjustments.contrast === 0 &&
+      adjustments.sharpen === 0;
+    if (isNeutralOriginal) {
+      const url = URL.createObjectURL(blob);
+      const prevUrl = imgUrlRef.current;
+      imgUrlRef.current = url;
+      setImgUrl(url);
+      if (prevUrl) URL.revokeObjectURL(prevUrl);
+      setApplying(false);
+      return;
+    }
     let cancelled = false;
     setApplying(true);
     const timer = window.setTimeout(() => {
@@ -960,8 +974,7 @@ function PageEditor({ docId, pageId }: { docId: string; pageId: string }) {
                       width: dispW,
                       height: dispH,
                       transform: `scale(${view.z})`,
-                      transformOrigin: '0 0',
-                      willChange: 'transform'
+                      transformOrigin: '0 0'
                     }}
                   >
                     {/* Papel: documento sobre tarjeta blanca redondeada */}

@@ -45,7 +45,15 @@ interface LadderStep {
 
 const RES_LADDER: LadderStep[] = [
   {
-    label: '4K Ultra HD (3840x2160) ideal — cámara trasera',
+    label: '4K+ 4:3 (4096x3072) ideal — cámara trasera',
+    video: {
+      width: { ideal: 4096 },
+      height: { ideal: 3072 },
+      facingMode: 'environment'
+    }
+  },
+  {
+    label: '4K Ultra HD (3840x2160) ideal — trasera con deviceId exact',
     video: {
       width: { ideal: 3840 },
       height: { ideal: 2160 },
@@ -167,5 +175,33 @@ export async function applyContinuousFocus(track: MediaStreamTrack | null): Prom
     return true;
   } catch {
     return false; // silencioso: algunos navegadores no implementan focusMode
+  }
+}
+
+/**
+ * Dispara enfoque puntual (tap-to-focus) en el punto normalizado (0..1) si el
+ * track soporta pointsOfInterest / focusMode 'single-shot', y vuelve a continuo.
+ */
+export async function triggerFocus(
+  track: MediaStreamTrack | null,
+  point?: { x: number; y: number }
+): Promise<boolean> {
+  if (!track) return false;
+  try {
+    const caps = (track.getCapabilities?.() ?? {}) as unknown as Record<string, unknown>;
+    const modes = Array.isArray(caps.focusMode) ? (caps.focusMode as string[]) : [];
+    const constraint: Record<string, unknown> = {};
+    if (modes.includes('single-shot')) constraint.focusMode = 'single-shot';
+    else if (modes.includes('continuous')) constraint.focusMode = 'continuous';
+    if (point && 'pointsOfInterest' in caps) {
+      constraint.pointsOfInterest = [{ x: Math.min(1, Math.max(0, point.x)), y: Math.min(1, Math.max(0, point.y)) }];
+    }
+    if (Object.keys(constraint).length === 0) return false;
+    await track.applyConstraints({
+      advanced: [constraint]
+    } as unknown as MediaTrackConstraints);
+    return true;
+  } catch {
+    return applyContinuousFocus(track);
   }
 }

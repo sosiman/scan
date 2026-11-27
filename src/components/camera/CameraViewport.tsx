@@ -6,7 +6,7 @@
  * mensajes (avisos de modo DNI). El HUD y el dock los compone el padre como
  * children, anclados a este contenedor.
  */
-import { useEffect, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 
 interface CameraViewportProps {
   stream: MediaStream | null;
@@ -14,6 +14,8 @@ interface CameraViewportProps {
   /** Cuadrícula de tercios opcional (la enciende el botón del HUD). */
   grid: boolean;
   banner: string | null;
+  /** Tap-to-focus: recibe coordenadas normalizadas (0..1) respecto al visor. */
+  onTapFocus?: (point: { x: number; y: number }) => void;
   children?: ReactNode;
 }
 
@@ -22,8 +24,12 @@ export default function CameraViewport({
   videoRef,
   grid,
   banner,
+  onTapFocus,
   children
 }: CameraViewportProps) {
+  const [focusRing, setFocusRing] = useState<{ x: number; y: number; key: number } | null>(null);
+  const ringTimerRef = useRef(0);
+
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
@@ -37,6 +43,21 @@ export default function CameraViewport({
     });
   }, [stream, videoRef]);
 
+  useEffect(() => () => window.clearTimeout(ringTimerRef.current), []);
+
+  const handleStageTap = (e: ReactPointerEvent<HTMLVideoElement>) => {
+    // Sólo toques directos sobre el visor (no en botones/dock/HUD).
+    if (!onTapFocus || e.target !== e.currentTarget) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const x = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    const y = Math.min(1, Math.max(0, (e.clientY - rect.top) / rect.height));
+    setFocusRing({ x: e.clientX - rect.left, y: e.clientY - rect.top, key: Date.now() });
+    window.clearTimeout(ringTimerRef.current);
+    ringTimerRef.current = window.setTimeout(() => setFocusRing(null), 750);
+    onTapFocus({ x, y });
+  };
+
   return (
     <div className="relative flex-1 overflow-hidden bg-black">
       <video
@@ -45,9 +66,18 @@ export default function CameraViewport({
         playsInline
         muted
         disablePictureInPicture
+        onPointerDown={handleStageTap}
         className="absolute inset-0 h-full w-full object-cover"
         style={{ objectFit: 'cover' }}
       />
+      {focusRing && (
+        <span
+          key={focusRing.key}
+          aria-hidden="true"
+          className="pointer-events-none absolute z-20 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-neon-green shadow-[0_0_16px_rgba(125,255,162,0.75)] transition-transform duration-300"
+          style={{ left: focusRing.x, top: focusRing.y }}
+        />
+      )}
       {grid && <GridOverlay />}
       {banner && (
         <div className="pointer-events-none absolute inset-x-0 top-[4.5rem] z-20 flex justify-center px-4">

@@ -29,7 +29,7 @@ import {
 import CameraViewport from './CameraViewport';
 import DetectionOverlay from './DetectionOverlay';
 import { TiltBubble } from './TiltBubble';
-import { applyContinuousFocus, openBestCamera } from './cameraStream';
+import { applyContinuousFocus, openBestCamera, triggerFocus } from './cameraStream';
 import { captureFrame, processShot, composeVertical } from './cameraUtils';
 import { addRawPage, createDoc, touchDoc, updatePage } from '../../lib/db';
 import { autoProcessRawPages } from '../../lib/detectClient';
@@ -55,7 +55,7 @@ const STR = {
 };
 
 /** Filtro automático aplicado a las capturas (preset por defecto "Escaneo Color"). */
-const AUTO_FILTER: FilterId = 'color';
+const AUTO_FILTER: FilterId = 'original'; // sin filtro automático: la foto sale tal cual
 
 /* Keyframes locales de la pantalla (no se toca CSS compartido): anillo del
  * obturador, flash del disparo y entrada del banner de detección. */
@@ -74,15 +74,22 @@ const CAMERA_KEYFRAMES = `
 }
 `;
 
+interface PhotoCapabilitiesLike {
+  imageWidth?: { max?: number };
+  imageHeight?: { max?: number };
+}
+
 interface ImageCaptureLike {
-  takePhoto?: () => Promise<Blob>;
+  getPhotoCapabilities?: () => Promise<PhotoCapabilitiesLike>;
+  takePhoto?: (photoSettings?: { imageWidth?: number; imageHeight?: number }) => Promise<Blob>;
   grabFrame?: () => Promise<ImageBitmap>;
 }
 
 /**
- * Captura a la MÁXIMA resolución disponible: ImageCapture.takePhoto() lee el
- * sensor completo (en varios móviles el frame del <video> es menor que la foto
- * real), con fallback a grabFrame() y, por último, al fotograma del visor.
+ * Captura a la MÁXIMA resolución disponible: ImageCapture.takePhoto() con la
+ * máxima resolución de getPhotoCapabilities() lee el sensor completo en modo
+ * foto real (evita el frame de vídeo comprimido), con fallback a takePhoto()
+ * sin ajustes, grabFrame() y al fotograma nativo del visor.
  */
 async function captureMaxResolution(
   video: HTMLVideoElement,
@@ -95,6 +102,19 @@ async function captureMaxResolution(
     try {
       const ic = new IC(track);
       if (typeof ic.takePhoto === 'function') {
+        if (typeof ic.getPhotoCapabilities === 'function') {
+          try {
+            const pc = await ic.getPhotoCapabilities();
+            const maxW = pc?.imageWidth?.max;
+            const maxH = pc?.imageHeight?.max;
+            if (maxW && maxH) {
+              const hiRes = await ic.takePhoto({ imageWidth: maxW, imageHeight: maxH });
+              if (hiRes && hiRes.size > 0) return hiRes;
+            }
+          } catch {
+            /* intentar takePhoto() sin photoSettings */
+          }
+        }
         const photo = await ic.takePhoto();
         if (photo && photo.size > 0) return photo;
       }
@@ -127,7 +147,7 @@ async function captureMaxResolution(
       /* fallback al fotograma del <video> */
     }
   }
-  return captureFrame(video);
+  return captureFrame(video, track);
 }
 
 /** Espera (hasta timeoutMs) a que el <video> entregue fotogramas reales. */
@@ -613,7 +633,15 @@ export default function CameraScreen() {
     >
       <style>{CAMERA_KEYFRAMES}</style>
 
-      <CameraViewport stream={stream} videoRef={videoRef} grid={grid} banner={banner}>
+      <CameraViewport
+        stream={stream}
+        videoRef={videoRef}
+        grid={grid}
+        banner={banner}
+        onTapFocus={(pt) => {
+          void triggerFocus(trackRef.current, pt);
+        }}
+      >
         {/* Vista previa en vivo del documento detectado (no bloquea toques).
             Avisa del estado de detección para el banner superior. */}
         {stream && !busy && (

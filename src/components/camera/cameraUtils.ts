@@ -118,8 +118,8 @@ export async function composeVertical(blobs: Blob[]): Promise<Blob> {
   if (blobs.length === 0) throw new Error('composeVertical: sin imágenes');
   const bitmaps = await Promise.all(blobs.map((b) => createImageBitmap(b)));
   try {
-    // Página A4 vertical: ancho base 1240 px, alto = ancho × √2.
-    const pageW = 1240;
+    // Página A4 vertical (~200 dpi): ancho base 1654 px, alto = ancho × √2.
+    const pageW = 1654;
     const pageH = Math.round(pageW * Math.SQRT2);
     const margin = Math.round(pageW * 0.05);
     const gap = blobs.length > 1 ? Math.round(pageW * 0.03) : 0;

@@ -4,6 +4,7 @@ dev-dist
 .git
 *.log
 # Documentación y material de diseño/validación que no entra en la imagen de build
+docs
 plan
 README.md
 PROMPT_MISTRAL.md

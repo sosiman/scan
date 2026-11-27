@@ -15,7 +15,9 @@ id_rsa*
 
 # Material de desarrollo/diseño que no va al repo público
 stitch-designs/
+docs/
 plan
 PROMPT_MISTRAL.md
 tests/*.log
+tests/e2e/*.log
 tests/artifacts*

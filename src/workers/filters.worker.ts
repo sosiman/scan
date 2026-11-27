@@ -421,15 +421,19 @@ function filterMagic(data: Uint8ClampedArray, w: number, h: number): void {
     y[i] = Math.min(255, yOrig[i] * g);
   }
 
-  // 3) contraste local a resolución reducida (downscale → contraste → upscale)
+  // 3) contraste local a resolución reducida (se suma sólo el delta a la Y plena,
+  //    sin sobrescribir Y con un upscale borroso de 600 px)
   const lcFactor = Math.max(1, Math.round(Math.max(w, h) / LC_MAX_SIDE));
   const small = downscaleArea(y, w, h, lcFactor);
+  const smallOrig = new Float32Array(small.plane);
   const rLc = clampInt(Math.max(small.w, small.h) / MAGIC_LC_RADIUS_DIV, 2, MAGIC_LC_RADIUS_MAX);
   const tmpS = new Float32Array(small.plane.length);
   const m1 = new Float32Array(small.plane.length);
   const m2 = new Float32Array(small.plane.length);
   localContrastPlane(small.plane, tmpS, m1, m2, small.w, small.h, rLc, MAGIC_LC_PASSES, MAGIC_LC_STRENGTH, MAGIC_LC_STD_REF);
-  y.set(upscaleBilinear(small.plane, small.w, small.h, w, h));
+  for (let i = 0; i < small.plane.length; i++) small.plane[i] -= smallOrig[i];
+  const delta = upscaleBilinear(small.plane, small.w, small.h, w, h);
+  for (let i = 0; i < n; i++) y[i] = clamp255(y[i] + delta[i]);
 
   // 4) curva de tono: S suave + punto negro + hombro blanco (papel → #FFFFFF)
   const lut = buildToneLut(MAGIC_S_CURVE, MAGIC_BLACK_POINT, MAGIC_WHITE_FROM);
