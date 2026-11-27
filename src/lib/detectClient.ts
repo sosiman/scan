@@ -282,10 +282,98 @@ function quadAnglesDeg(c: Corners): number[] {
 }
 
 /**
- * Puntuación de un candidato (área × confianza) o null si el quads no es válido:
- * convexo, ángulos razonables (40°..140°), área dentro de la imagen y lados no degenerados.
+ * Cuenta cuántos lados del cuadrilátero van pegados al borde del encuadre (<= margin px).
+ * Un rectángulo que abraza 2+ bordes del frame suele ser el propio encuadre/fondo, no un documento.
  */
-function quadScore(c: Corners, w: number, h: number, confidence: number, maxAreaFrac = 0.995): number | null {
+function countBorderHuggingEdges(c: Corners, w: number, h: number, margin = 4): number {
+  const onBorder = (p: Pt): { l: boolean; r: boolean; t: boolean; b: boolean } => ({
+    l: p.x <= margin,
+    r: p.x >= w - 1 - margin,
+    t: p.y <= margin,
+    b: p.y >= h - 1 - margin
+  });
+  let count = 0;
+  for (let i = 0; i < 4; i++) {
+    const a = onBorder(c[i]!);
+    const b = onBorder(c[(i + 1) % 4]!);
+    if ((a.l && b.l) || (a.r && b.r) || (a.t && b.t) || (a.b && b.b)) count++;
+  }
+  return count;
+}
+
+/**
+ * Contraste papel-vs-fondo: el papel blanco/neutro tiene luminancia alta y baja
+ * calidez/croma respecto al suelo o mesa. Devuelve la diferencia media (interior - exterior).
+ */
+function measurePaperContrast(
+  rgba: Uint8ClampedArray,
+  w: number,
+  h: number,
+  c: Corners
+): number {
+  const paperVal = (x: number, y: number): number => {
+    const ix = Math.min(w - 1, Math.max(0, Math.round(x)));
+    const iy = Math.min(h - 1, Math.max(0, Math.round(y)));
+    const p = (iy * w + ix) * 4;
+    const r = rgba[p]!;
+    const g = rgba[p + 1]!;
+    const b = rgba[p + 2]!;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const warm = Math.max(0, r - b);
+    const chroma = Math.abs(r - g) + Math.abs(g - b);
+    return luma - 0.65 * warm - 0.2 * chroma;
+  };
+  const cx = (c[0]!.x + c[1]!.x + c[2]!.x + c[3]!.x) * 0.25;
+  const cy = (c[0]!.y + c[1]!.y + c[2]!.y + c[3]!.y) * 0.25;
+  let inSum = 0;
+  let inN = 0;
+  let outSum = 0;
+  let outN = 0;
+  // Muestrear interior (a 35% y 70% del centro hacia cada esquina/lado)
+  for (let i = 0; i < 4; i++) {
+    const a = c[i]!;
+    const b = c[(i + 1) % 4]!;
+    const mx = (a.x + b.x) * 0.5;
+    const my = (a.y + b.y) * 0.5;
+    for (const f of [0.35, 0.72]) {
+      inSum += paperVal(cx + (a.x - cx) * f, cy + (a.y - cy) * f);
+      inSum += paperVal(cx + (mx - cx) * f, cy + (my - cy) * f);
+      inN += 2;
+    }
+    // Muestrear justo fuera de cada borde (si queda dentro de la imagen)
+    for (const t of [0.25, 0.5, 0.75]) {
+      const ex = a.x + (b.x - a.x) * t;
+      const ey = a.y + (b.y - a.y) * t;
+      const vx = ex - cx;
+      const vy = ey - cy;
+      const len = Math.hypot(vx, vy) || 1;
+      const ox = ex + (vx / len) * Math.max(6, Math.min(w, h) * 0.04);
+      const oy = ey + (vy / len) * Math.max(6, Math.min(w, h) * 0.04);
+      if (ox >= 1 && ox < w - 1 && oy >= 1 && oy < h - 1) {
+        outSum += paperVal(ox, oy);
+        outN++;
+      }
+    }
+  }
+  inSum += paperVal(cx, cy);
+  inN++;
+  if (outN === 0) return 0;
+  return inSum / inN - outSum / outN;
+}
+
+/**
+ * Puntuación de un candidato o null si el quad no es válido:
+ * convexo, ángulos razonables (40°..140°), área dentro de la imagen, penalización
+ * severa por lados pegados al borde del encuadre y bonus por contraste papel-vs-fondo.
+ */
+function quadScore(
+  c: Corners,
+  w: number,
+  h: number,
+  confidence: number,
+  maxAreaFrac = 0.94,
+  rgba?: Uint8ClampedArray
+): number | null {
   const areaFrac = quadAreaPx(c) / (w * h);
   if (areaFrac < 0.1 || areaFrac > maxAreaFrac) return null;
   if (!isConvexQuad(c)) return null;
@@ -295,18 +383,29 @@ function quadScore(c: Corners, w: number, h: number, confidence: number, maxArea
   for (let i = 0; i < 4; i++) {
     if (dist(c[i]!, c[(i + 1) % 4]!) < minEdge) return null;
   }
-  return areaFrac * Math.min(1, Math.max(0.05, confidence));
+  const hugging = countBorderHuggingEdges(c, w, h, 5);
+  if (hugging >= 3 || (hugging >= 2 && areaFrac > 0.85)) return null;
+  const borderFactor = hugging === 0 ? 1 : hugging === 1 ? 0.65 : 0.2;
+  let contrastFactor = 1;
+  if (rgba) {
+    const diff = measurePaperContrast(rgba, w, h, c);
+    if (diff < -4) return null; // interior más oscuro/cálido que el exterior = falso positivo
+    contrastFactor = diff >= 10 ? 1 + Math.min(0.6, diff / 45) : diff >= 2 ? 0.85 : 0.45;
+  }
+  const areaWeight = 0.35 + 0.65 * Math.min(areaFrac, 0.78);
+  return areaWeight * Math.min(1, Math.max(0.05, confidence)) * borderFactor * contrastFactor;
 }
 
 function pickBestQuad(
   cands: { corners: Corners; confidence: number }[],
   w: number,
-  h: number
+  h: number,
+  rgba?: Uint8ClampedArray
 ): { corners: Corners; confidence: number } | null {
   let best: { corners: Corners; confidence: number } | null = null;
   let bestScore = -1;
   for (const c of cands) {
-    const s = quadScore(c.corners, w, h, c.confidence);
+    const s = quadScore(c.corners, w, h, c.confidence, 0.94, rgba);
     if (s !== null && s > bestScore) {
       bestScore = s;
       best = c;
@@ -359,7 +458,7 @@ export function detectQuadByDirectionalStep(
   const yEnd = Math.min(h - 2, Math.ceil(h * 0.95));
   const xStart = Math.max(2, Math.floor(w * 0.05));
   const xEnd = Math.min(w - 2, Math.ceil(w * 0.95));
-  const maxTilt = Math.max(8, Math.round(Math.min(w, h) * 0.085));
+  const maxTilt = Math.max(10, Math.round(Math.min(w, h) * 0.12));
 
   const evalVerticalEdge = (xMin: number, xMax: number, inwardSign: 1 | -1) => {
     let bestScore = -1e9;
@@ -382,13 +481,13 @@ export function detectQuadByDirectionalStep(
             const xo = x - inwardSign * k;
             const idxI = y * w + xi;
             const idxO = y * w + xo;
-            inside += luma[idxI]! - 0.42 * warm[idxI]!;
-            outside += luma[idxO]! - 0.42 * warm[idxO]!;
+            inside += luma[idxI]! - 0.65 * Math.max(0, warm[idxI]!);
+            outside += luma[idxO]! - 0.65 * Math.max(0, warm[idxO]!);
           }
           const step = (inside - outside) / d;
           const grad =
-            (luma[y * w + (x + inwardSign)]! - 0.35 * warm[y * w + (x + inwardSign)]!) -
-            (luma[y * w + (x - inwardSign)]! - 0.35 * warm[y * w + (x - inwardSign)]!);
+            (luma[y * w + (x + inwardSign)]! - 0.5 * Math.max(0, warm[y * w + (x + inwardSign)]!)) -
+            (luma[y * w + (x - inwardSign)]! - 0.5 * Math.max(0, warm[y * w + (x - inwardSign)]!));
           sum += step + 1.45 * Math.max(0, grad);
           count++;
         }
@@ -432,13 +531,13 @@ export function detectQuadByDirectionalStep(
             const yo = y - inwardSign * k;
             const idxI = yi * w + x;
             const idxO = yo * w + x;
-            inside += luma[idxI]! - 0.42 * warm[idxI]!;
-            outside += luma[idxO]! - 0.42 * warm[idxO]!;
+            inside += luma[idxI]! - 0.65 * Math.max(0, warm[idxI]!);
+            outside += luma[idxO]! - 0.65 * Math.max(0, warm[idxO]!);
           }
           const step = (inside - outside) / d;
           const grad =
-            (luma[(y + inwardSign) * w + x]! - 0.35 * warm[(y + inwardSign) * w + x]!) -
-            (luma[(y - inwardSign) * w + x]! - 0.35 * warm[(y - inwardSign) * w + x]!);
+            (luma[(y + inwardSign) * w + x]! - 0.5 * Math.max(0, warm[(y + inwardSign) * w + x]!)) -
+            (luma[(y - inwardSign) * w + x]! - 0.5 * Math.max(0, warm[(y - inwardSign) * w + x]!));
           sum += step + 1.45 * Math.max(0, grad);
           count++;
         }
@@ -461,12 +560,13 @@ export function detectQuadByDirectionalStep(
     };
   };
 
-  // Cada borde se busca en su mitad de la imagen (rangos amplios: el documento puede
-  // ocupar casi todo el encuadre cuando la foto está cerca).
-  const left = evalVerticalEdge(Math.max(d + 2, 2), Math.floor(w * 0.5), 1);
-  const right = evalVerticalEdge(Math.ceil(w * 0.5), Math.min(w - d - 3, w - 3), -1);
-  const top = evalHorizontalEdge(Math.max(d + 2, 2), Math.floor(h * 0.5), 1);
-  const bottom = evalHorizontalEdge(Math.ceil(h * 0.5), Math.min(h - d - 3, h - 3), -1);
+  // Evitar los 4-6 px del borde del frame para no enganchar el marco de la foto.
+  const padX = Math.max(d + 4, Math.floor(w * 0.03));
+  const padY = Math.max(d + 4, Math.floor(h * 0.03));
+  const left = evalVerticalEdge(padX, Math.floor(w * 0.48), 1);
+  const right = evalVerticalEdge(Math.ceil(w * 0.52), w - padX, -1);
+  const top = evalHorizontalEdge(padY, Math.floor(h * 0.48), 1);
+  const bottom = evalHorizontalEdge(Math.ceil(h * 0.52), h - padY, -1);
 
   const minEdgeScore = Math.min(left.score, right.score, top.score, bottom.score);
   const avgEdgeScore = (left.score + right.score + top.score + bottom.score) * 0.25;
@@ -529,6 +629,29 @@ function detectQuadWithOpenCV(
   cv.threshold(blur, m3, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
   cv.threshold(blur, m4, 0, 255, cv.THRESH_BINARY_INV | cv.THRESH_OTSU);
   masks.push(m1, m2, m3, m4);
+  // Mapa de papel neutro (separa papel blanco de suelos beige/madera incluso con poco contraste)
+  const paperMat = new cv.Mat(h, w, cv.CV_8UC1);
+  const paperData = paperMat.data as Uint8Array;
+  for (let i = 0, p = 0; i < w * h; i++, p += 4) {
+    const r = rgba[p]!;
+    const g = rgba[p + 1]!;
+    const b = rgba[p + 2]!;
+    const luma = 0.299 * r + 0.587 * g + 0.114 * b;
+    const warm = Math.max(0, r - b);
+    const chroma = Math.abs(r - g) + Math.abs(g - b);
+    const v = luma - 0.85 * warm - 0.35 * chroma;
+    paperData[i] = v < 0 ? 0 : v > 255 ? 255 : Math.round(v);
+  }
+  const paperBlur = new cv.Mat();
+  cv.GaussianBlur(paperMat, paperBlur, new cv.Size(5, 5), 0, 0, cv.BORDER_DEFAULT);
+  const mPaper = new cv.Mat();
+  cv.threshold(paperBlur, mPaper, 0, 255, cv.THRESH_BINARY | cv.THRESH_OTSU);
+  const kOpen = cv.getStructuringElement(cv.MORPH_RECT, new cv.Size(5, 5));
+  const mPaperClean = new cv.Mat();
+  cv.morphologyEx(mPaper, mPaperClean, cv.MORPH_OPEN, kOpen);
+  cv.morphologyEx(mPaperClean, mPaperClean, cv.MORPH_CLOSE, kOpen);
+  masks.push(mPaperClean);
+
   // Canny + dilatación para cerrar bordes débiles
   const edges = new cv.Mat();
   cv.Canny(blur, edges, 50, 140);
@@ -591,11 +714,15 @@ function detectQuadWithOpenCV(
   src.delete();
   gray.delete();
   blur.delete();
+  paperMat.delete();
+  paperBlur.delete();
+  mPaper.delete();
+  kOpen.delete();
   kernel.delete();
   edges.delete();
   for (const m of masks) (m as { delete(): void }).delete();
 
-  return pickBestQuad(cands, w, h);
+  return pickBestQuad(cands, w, h, rgba);
 }
 
 /* ==================== estrategia 3: respaldo 100% JS (Otsu + envolvente convexa) ==================== */
@@ -926,7 +1053,7 @@ export async function detectQuadOnGrid(
     }
   }
 
-  let best = pickBestQuad(cands, w, h);
+  let best = pickBestQuad(cands, w, h, rgba);
 
   // 3) respaldo 100% JS si todavía no hay ningún candidato válido
   if (!best) {
@@ -934,7 +1061,7 @@ export async function detectQuadOnGrid(
       const js = detectQuadContourJS(luma, w, h);
       if (js) {
         cands.push(js);
-        best = pickBestQuad(cands, w, h);
+        best = pickBestQuad(cands, w, h, rgba);
       }
     } catch (e) {
       console.warn('contorno JS falló', e);
@@ -1180,7 +1307,8 @@ async function warpPerspectiveLocal(req: WarpReq): Promise<WarpRes> {
     let outW: number;
     let outH: number;
     if (docW >= 8 && docH >= 8) {
-      const f = maxSide / Math.max(docW, docH);
+      // Nunca agrandar por encima del tamaño nativo del documento en la foto (evita blur bilineal).
+      const f = Math.min(1, maxSide / Math.max(docW, docH));
       outW = Math.max(32, Math.round(docW * f));
       outH = Math.max(32, Math.round(docH * f));
     } else {
@@ -1191,7 +1319,7 @@ async function warpPerspectiveLocal(req: WarpReq): Promise<WarpRes> {
       const maxY = Math.min(srcH, Math.max(bl.y, br.y));
       const bw = Math.max(8, maxX - minX);
       const bh = Math.max(8, maxY - minY);
-      const f = maxSide / Math.max(bw, bh);
+      const f = Math.min(1, maxSide / Math.max(bw, bh));
       outW = Math.max(32, Math.round(bw * f));
       outH = Math.max(32, Math.round(bh * f));
     }

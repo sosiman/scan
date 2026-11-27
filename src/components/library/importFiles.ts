@@ -26,7 +26,7 @@ function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
     canvas.toBlob(
       (b) => (b ? resolve(b) : reject(new Error('No se pudo codificar la página'))),
       'image/jpeg',
-      0.92
+      0.95
     );
   });
 }
@@ -78,7 +78,7 @@ export async function importImages(
   const doc = await createDoc(scanTitle(), folderId);
   const pageIds: string[] = [];
   for (const file of imgs) {
-    const { blob, width, height } = await downscaleBlob(file, IMPORT_MAX_DIM, 'image/jpeg', 0.92);
+    const { blob, width, height } = await downscaleBlob(file, IMPORT_MAX_DIM, 'image/jpeg', 0.95);
     const page = await addRawPage(doc.id, blob, width, height);
     pageIds.push(page.id);
   }

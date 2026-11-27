@@ -362,20 +362,16 @@ export default function Library() {
     navigate({ name: 'camera' });
   }
 
-  /** Importa imágenes sueltas (galería o drag&drop) como documento nuevo con auto-recorte. */
+  /** Importa imágenes sueltas (galería o drag&drop) como documento nuevo y abre recorte para confirmar esquinas. */
   async function importPickedImages(files: File[]) {
     if (files.length === 0 || busy || batch) return;
     setBusy(true);
-    setBatch({ label: 'Auto-detectando y recortando documento…' });
+    setBatch({ label: 'Detectando bordes del documento…' });
     try {
       const { docId, pageIds } = await importImages(files, currentFolderId);
       if (pageIds.length > 0 && docId) {
         await autoProcessRawPages(pageIds);
-        if (pageIds.length === 1) {
-          navigate({ name: 'page', docId, pageId: pageIds[0]! });
-        } else {
-          navigate({ name: 'doc', docId });
-        }
+        startCropQueue(pageIds);
       } else {
         toast('No se ha importado ninguna imagen válida', 'error');
       }

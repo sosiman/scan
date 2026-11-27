@@ -330,19 +330,14 @@ export default function CameraScreen() {
           useStore.getState().navigate({ name: 'library' });
           return;
         }
-        if (mode === 'single') {
-          // Single: tras procesar, ir directo al documento
-          useStore.getState().navigate({ name: 'doc', docId: targetDocId });
-        } else {
-          // Lote / DNI: a la cola de recorte con esquinas ya detectadas
-          useStore.getState().startCropQueue(ids);
-        }
+        // Siempre abrir el editor de recorte con las esquinas detectadas: permite
+        // confirmar/ajustar en 1 toque y enderezar el papel (evita fotos torcidas).
+        useStore.getState().startCropQueue(ids);
       } catch {
         useStore.getState().toast(t('common.error'), 'error');
-        // Aunque falle el auto-proceso las páginas existen: seguir el flujo
+        // Aunque falle el auto-proceso las páginas existen: abrir recorte manual
         if (targetDocId) {
-          if (mode === 'single') useStore.getState().navigate({ name: 'doc', docId: targetDocId });
-          else useStore.getState().startCropQueue(ids);
+          useStore.getState().startCropQueue(ids);
         } else {
           useStore.getState().navigate({ name: 'library' });
         }
@@ -370,6 +365,9 @@ export default function CameraScreen() {
     setBusy(true);
     try {
       await waitForVideo(video);
+      if (await triggerFocus(trackRef.current)) {
+        await new Promise((r) => setTimeout(r, 220));
+      }
       const raw = await captureMaxResolution(video, trackRef.current);
       const shot = await processShot(raw);
       const finalDocId = docId ?? (await ensureDoc());
@@ -392,6 +390,9 @@ export default function CameraScreen() {
     setBusy(true);
     try {
       await waitForVideo(video);
+      if (await triggerFocus(trackRef.current)) {
+        await new Promise((r) => setTimeout(r, 220));
+      }
       const raw = await captureMaxResolution(video, trackRef.current);
       const shot = await processShot(raw);
       const finalDocId = docId ?? (await ensureDoc());
@@ -414,6 +415,9 @@ export default function CameraScreen() {
     setBusy(true);
     try {
       await waitForVideo(video);
+      if (await triggerFocus(trackRef.current)) {
+        await new Promise((r) => setTimeout(r, 220));
+      }
       const raw = await captureMaxResolution(video, trackRef.current);
       const shot = await processShot(raw);
       if (!dniFront) {
@@ -812,7 +816,7 @@ export default function CameraScreen() {
               </div>
             </div>
 
-            {/* Terminar (n): ámbar degradado, bien alto (64 px). */}
+            {/* Terminar (n) cuando hay capturas; si no, Cámara nativa HD (HDR+ / 50MP del móvil). */}
             <div className="justify-self-end">
               {count > 0 ? (
                 <button
@@ -827,7 +831,21 @@ export default function CameraScreen() {
                   </svg>
                 </button>
               ) : (
-                <span aria-hidden="true" className="block h-16 w-16" />
+                <button
+                  type="button"
+                  aria-label="Cámara nativa HD"
+                  disabled={busy}
+                  onClick={() => openPicker(true)}
+                  className="flex flex-col items-center gap-1.5 transition-transform active:scale-95 disabled:opacity-40"
+                >
+                  <span className="flex h-16 w-16 items-center justify-center rounded-2xl border-2 border-white/25 bg-gradient-to-br from-cyan-400 to-blue-600 text-white shadow-[0_6px_18px_rgba(34,211,238,0.45)]">
+                    <svg viewBox="0 0 24 24" className="h-7 w-7" fill="none" stroke="currentColor" strokeWidth="2">
+                      <path d="M4 7h3l2-2h6l2 2h3a2 2 0 012 2v9a2 2 0 01-2 2H4a2 2 0 01-2-2V9a2 2 0 012-2z" strokeLinejoin="round" />
+                      <circle cx="12" cy="13" r="3.5" />
+                    </svg>
+                  </span>
+                  <span className="text-[11px] font-bold text-white/80">Cámara HD</span>
+                </button>
               )}
             </div>
           </div>
